@@ -22,7 +22,7 @@
         "core-js": "^3.8",
         "cross-env": "^10.0",
         "css-loader": "^7.1",
-        "debounce": "^3.0",
+        "debounce": "^4.0",
         "grid-layout-plus": "^1.1.0",
         "mini-css-extract-plugin": "^2.6",
         "mitt": "^3.0.1",
