@@ -531,7 +531,8 @@ $btn-link-badge: rgba($black, 0.08);
         display: flex;
         width: 100%;
 
-        + .btn {
+        + .btn,
+        + .btn-group {
             margin-top: 0.25rem;
         }
     }

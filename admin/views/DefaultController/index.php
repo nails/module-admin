@@ -252,30 +252,30 @@ $oMustache = Factory::service('Mustache');
                                 $sAttr  = $oMustache->render($sAttr, $oItem);
 
                                 if (is_array($sUrl)) {
+                                    echo '<div class="btn-group">';
                                     ?>
-                                    <div class="btn-group">
-                                        <button type="button" class="btn btn-xs dropdown-toggle <?=$sClass?>" <?=$sAttr?> data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                                            <?=$sLabel?> <span class="caret"></span>
+                                        <button type="button" class="btn btn-xs dropdown-toggle <?=$sClass?>" <?=$sAttr?> data-bs-toggle="dropdown" aria-expanded="false">
+                                            <?=$sLabel?>
                                         </button>
                                         <ul class="dropdown-menu">
                                             <?php
-                                            foreach ($sUrl as $sLabel => $sItemUrl) {
+                                            foreach ($sUrl as $sItemLabel => $sItemUrl) {
                                                 $sItemUrl = $oMustache->render($sItemUrl, $oItem);
                                                 if (!preg_match('/^(\/|https?:\/\/)/', $sItemUrl)) {
                                                     $sItemUrl = $CONFIG['BASE_URL'] . '/' . $sItemUrl;
                                                 }
                                                 ?>
                                                 <li>
-                                                    <a href="<?=siteUrl($sItemUrl)?>">
-                                                        <?=$sLabel?>
+                                                    <a href="<?=siteUrl($sItemUrl)?>" class="dropdown-item">
+                                                        <?=$sItemLabel?>
                                                     </a>
                                                 </li>
                                                 <?php
                                             }
                                             ?>
                                         </ul>
-                                    </div>
                                     <?php
+                                    echo '</div>';
                                 } else {
 
                                     $sUrl = $oMustache->render($sUrl, $oItem);
