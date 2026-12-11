@@ -57,7 +57,10 @@
                         @extend .text-muted;
                     }
 
-                    .btn:not(.btn-block) + .btn {
+                    > .btn:not(.btn-block) + .btn,
+                    > .btn:not(.btn-block) + .btn-group,
+                    > .btn-group:not(.btn-block) + .btn,
+                    > .btn-group:not(.btn-block) + .btn-group {
                         margin-left: 0.25rem;
                     }
                 }

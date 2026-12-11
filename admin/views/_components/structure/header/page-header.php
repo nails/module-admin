@@ -84,15 +84,15 @@ if (!empty($aCrumbs) || !empty($sPageTitle) || !empty($aHeaderButtons)) {
 
                     ?>
                     <div class="btn-group">
-                        <button type="button" <?=implode(' ', $aAttr)?> data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                            <?=$aButton['label']?> <span class="caret"></span>
+                        <button type="button" <?=implode(' ', $aAttr)?> data-bs-toggle="dropdown" aria-expanded="false">
+                            <?=$aButton['label']?>
                         </button>
                         <ul class="dropdown-menu">
                             <?php
                             foreach ($aButton['url'] as $sLabel => $sItemUrl) {
                                 ?>
                                 <li>
-                                    <a href="<?=siteUrl($sItemUrl)?>">
+                                    <a href="<?=siteUrl($sItemUrl)?>" class="dropdown-item">
                                         <?=$sLabel?>
                                     </a>
                                 </li>
