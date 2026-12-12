@@ -20,6 +20,8 @@ use Nails\Common\Exception\FactoryException;
 use Nails\Common\Exception\ModelException;
 use Nails\Common\Exception\NailsException;
 use Nails\Common\Exception\ViewNotFoundException;
+use Nails\Common\Factory\Model\Field;
+use Nails\Common\Helper\Form;
 use Nails\Common\Service\Input;
 use Nails\Common\Service\Output;
 use Nails\Common\Service\View;
@@ -714,6 +716,202 @@ class Helper
         </section>
         <?php
         return ob_get_clean();
+    }
+
+    // --------------------------------------------------------------------------
+
+    /**
+     * Renders tabs whose content is fields grouped into fieldsets
+     *
+     * @param array<string, string|\Closure|array<string, Field[]|string|\Closure>> $tabs
+     * @param mixed                                                                 $item           Passed to tab/fieldset closures
+     * @param array                                                                 $collapseConfig CONFIG_EDIT_FIELDSET_COLLAPSE
+     *
+     * @throws NailsException
+     */
+    public static function tabsFromGroupedFields(
+        array $tabs,
+        $item = null,
+        array $collapseConfig = []
+    ): string {
+        $out = [];
+
+        foreach ($tabs as $label => $content) {
+            $out[] = [
+                'label'   => $label,
+                'content' => static function () use ($label, $content, $item, $collapseConfig) {
+                    if (is_string($content)) {
+                        echo $content;
+                    } elseif ($content instanceof \Closure) {
+                        echo call_user_func($content, $item);
+                    } else {
+                        echo static::renderTabFieldsets($content, $item, $collapseConfig, (string) $label);
+                    }
+                },
+            ];
+        }
+
+        return static::tabs($out);
+    }
+
+    // --------------------------------------------------------------------------
+
+    /**
+     * Renders the fieldsets (and fields) that belong to a single tab
+     *
+     * @param array<string, Field[]|string|\Closure> $fieldsets
+     * @param mixed                                  $item           Passed to fieldset closures
+     * @param array                                  $collapseConfig CONFIG_EDIT_FIELDSET_COLLAPSE
+     * @param string                                 $tab            The parent tab label, for per-tab collapse config
+     *
+     * @throws NailsException
+     */
+    public static function renderTabFieldsets(
+        array $fieldsets,
+        $item = null,
+        array $collapseConfig = [],
+        string $tab = ''
+    ): string {
+        $hasNamed = false;
+        foreach (array_keys($fieldsets) as $label) {
+            if ($label !== '') {
+                $hasNamed = true;
+                break;
+            }
+        }
+
+        ob_start();
+
+        foreach ($fieldsets as $label => $content) {
+
+            if (is_string($content)) {
+                $html = $content;
+            } elseif ($content instanceof \Closure) {
+                $html = (string) call_user_func($content, $item);
+            } else {
+                ob_start();
+                static::renderFields($content);
+                $html = (string) ob_get_clean();
+            }
+
+            if ($label === '' && !$hasNamed) {
+                echo $html;
+                continue;
+            }
+
+            $attributes = '';
+            if ($label !== '') {
+                $collapse = static::fieldsetCollapseState($collapseConfig, $tab, (string) $label);
+                if ($collapse !== null) {
+                    $attributes .= ' data-collapse="' . htmlspecialchars($collapse, ENT_QUOTES) . '"';
+                }
+            }
+
+            echo '<fieldset' . $attributes . '>';
+            if ($label !== '') {
+                echo '<legend>' . $label . '</legend>';
+            }
+            echo $html;
+            echo '</fieldset>';
+        }
+
+        return (string) ob_get_clean();
+    }
+
+    // --------------------------------------------------------------------------
+
+    /**
+     * Renders an array of Field objects using the common form field helpers
+     *
+     * @param Field[] $fields
+     *
+     * @throws NailsException
+     */
+    public static function renderFields(array $fields): void
+    {
+        foreach ($fields as $index => $field) {
+
+            $key   = is_object($field) && method_exists($field, 'getKey')
+                ? $field->getKey()
+                : ($field->key ?? '');
+            $label = is_object($field) && method_exists($field, 'getLabel')
+                ? $field->getLabel()
+                : ($field->label ?? '');
+            $type  = is_object($field) && method_exists($field, 'getType')
+                ? $field->getType()
+                : ($field->type ?? Form::FIELD_TEXT);
+
+            if ($key === '' || $key === null) {
+                throw new NailsException(
+                    sprintf(
+                        'Property "key" is missing for field "%s"',
+                        $label !== '' && $label !== null ? $label : $index
+                    )
+                );
+            }
+
+            $renderer = Form\Field::class . '::' . $type;
+            if (is_callable($renderer)) {
+                echo call_user_func($renderer, (array) $field);
+            } else {
+                echo Form\Field::text((array) $field);
+            }
+        }
+    }
+
+    // --------------------------------------------------------------------------
+
+    /**
+     * Resolves the data-collapse value for a named fieldset, if configured
+     *
+     * @param array  $config   CONFIG_EDIT_FIELDSET_COLLAPSE
+     * @param string $tab      The parent tab label
+     * @param string $fieldset The fieldset label
+     */
+    public static function fieldsetCollapseState(array $config, string $tab, string $fieldset): ?string
+    {
+        if ($config === []) {
+            return null;
+        }
+
+        if (isset($config[$tab]) && is_array($config[$tab])) {
+            return static::normaliseFieldsetCollapse($config[$tab], $fieldset);
+        }
+
+        foreach ($config as $value) {
+            if (is_array($value)) {
+                return null;
+            }
+        }
+
+        return static::normaliseFieldsetCollapse($config, $fieldset);
+    }
+
+    // --------------------------------------------------------------------------
+
+    /**
+     * Normalises a collapse config entry for a single fieldset
+     *
+     * @param array  $config   A flat list or map of fieldset label => state
+     * @param string $fieldset The fieldset label
+     */
+    protected static function normaliseFieldsetCollapse(array $config, string $fieldset): ?string
+    {
+        if (array_is_list($config)) {
+            return in_array($fieldset, $config, true) ? 'open' : null;
+        }
+
+        if (!array_key_exists($fieldset, $config)) {
+            return null;
+        }
+
+        $value = $config[$fieldset];
+
+        return match ($value) {
+            true, 'open', 'expanded', 'true', 1, '1' => 'open',
+            false, 'closed', 'close', 'collapsed', 'false', 0, '0' => 'closed',
+            default => is_string($value) && $value !== '' ? $value : 'open',
+        };
     }
 
     // --------------------------------------------------------------------------

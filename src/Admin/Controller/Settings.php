@@ -188,7 +188,7 @@ class Settings extends Base
             ->setData('sFormUrl', $this->compileFormUrl($oSetting))
             ->setData('oComponent', $oSetting->component)
             ->setData('oSetting', $oSetting->instance)
-            ->setData('aFieldSets', $this->compileFieldSets(
+            ->setData('aTabs', $this->compileTabs(
                 $this->getSettingsWithDefaults(
                     $oSetting->instance,
                     $oSetting->component
@@ -226,26 +226,33 @@ class Settings extends Base
     // --------------------------------------------------------------------------
 
     /**
-     * Compiles the fields into their relevant fieldsets
+     * Compiles the settings into tabs, then fieldsets within each tab
      *
-     * @param stdClass[] $aSettings The setting objects
+     * @param Components\Setting[] $settings The setting objects
+     *
+     * @return array<string, array<string, Components\Setting[]>>
      */
-    protected function compileFieldSets(array $aSettings): array
+    protected function compileTabs(array $settings): array
     {
-        $aFieldSets = [];
+        $tabs = [];
 
-        /** @var Components\Setting $oSetting */
-        foreach ($aSettings as $oSetting) {
+        foreach ($settings as $setting) {
 
-            $sFieldSet = $oSetting->getFieldset();
-            if (!array_key_exists($sFieldSet, $aFieldSets)) {
-                $aFieldSets[$sFieldSet] = [];
+            $tab      = $setting->getTab();
+            $fieldset = $setting->getFieldset();
+
+            if (!array_key_exists($tab, $tabs)) {
+                $tabs[$tab] = [];
             }
 
-            $aFieldSets[$sFieldSet][] = $oSetting;
+            if (!array_key_exists($fieldset, $tabs[$tab])) {
+                $tabs[$tab][$fieldset] = [];
+            }
+
+            $tabs[$tab][$fieldset][] = $setting;
         }
 
-        return $aFieldSets;
+        return $tabs;
     }
 
     // --------------------------------------------------------------------------

@@ -318,9 +318,22 @@ abstract class DefaultController extends Base
     const CONFIG_EDIT_HEADER_BUTTONS = [];
 
     /**
-     * Specify a specific order for fieldsets
+     * Specify a specific order for tabs on the create/edit view
+     */
+    const CONFIG_EDIT_TAB_ORDER = [];
+
+    /**
+     * Specify a specific order for fieldsets. A flat list applies to every tab;
+     * a map of tab label => fieldset labels orders fieldsets within those tabs.
      */
     const CONFIG_EDIT_FIELDSET_ORDER = [];
+
+    /**
+     * Opt named fieldsets into collapsible cards. A flat list starts them open;
+     * a map of fieldset label => 'open'|'closed' (or true|false) sets the initial
+     * state; a map of tab label => that same shape disambiguates across tabs.
+     */
+    const CONFIG_EDIT_FIELDSET_COLLAPSE = [];
 
     /**
      * The ID to give the edit page
@@ -1476,7 +1489,9 @@ abstract class DefaultController extends Base
             'SORT_DATA'              => static::CONFIG_SORT_DATA,
             'SORT_LABEL'             => static::CONFIG_SORT_LABEL,
             'SORT_COLUMNS'           => static::CONFIG_SORT_COLUMNS,
+            'TAB_ORDER'              => static::CONFIG_EDIT_TAB_ORDER,
             'FIELDSET_ORDER'         => static::CONFIG_EDIT_FIELDSET_ORDER,
+            'FIELDSET_COLLAPSE'      => static::CONFIG_EDIT_FIELDSET_COLLAPSE,
             'FIELDS'                 => $oModel->describeFields(),
             'FLOATING_CONFIG'        => [
                 'last_modified' => [
@@ -2362,7 +2377,7 @@ abstract class DefaultController extends Base
         }
 
         $this
-            ->setData('aFieldSets', $this->loadEditViewDataSetFieldsets($aFields, $oItem))
+            ->setData('aTabs', $this->loadEditViewDataSetTabs($aFields, $oItem))
             ->setData('oItem', $oItem)
             //  @deprecated (Pablo 15/02/2021) - kept for backwards compatability
             ->setData('item', $oItem);
@@ -2431,48 +2446,109 @@ abstract class DefaultController extends Base
     // --------------------------------------------------------------------------
 
     /**
-     * Organises fields into their fieldsets
+     * Organises fields into tabs, then fieldsets within each tab
      *
-     * @param Field[]       $aFields The fields being organised
-     * @param Resource|null $oItem   The main item object
+     * @param Field[]       $fields The fields being organised
+     * @param Resource|null $item   The main item object
      *
-     * @return Field[]
+     * @return array<string, array<string, Field[]>>
      * @throws FactoryException
      * @throws NailsException
      */
-    protected function loadEditViewDataSetFieldsets(array $aFields, ?Resource $oItem = null): array
+    protected function loadEditViewDataSetTabs(array $fields, ?Resource $item = null): array
     {
-        //  Extract the fields into fieldsets
-        $aConfig    = $this->getConfig();
-        $aFieldSets = array_combine(
-            $aConfig['FIELDSET_ORDER'],
+        $config = $this->getConfig();
+        $tabs   = array_combine(
+            $config['TAB_ORDER'],
             array_pad(
                 [],
-                count($aConfig['FIELDSET_ORDER']),
+                count($config['TAB_ORDER']),
                 []
             )
         );
 
-        //  Organise fields into the fieldsets
-        foreach ($aFields as $oField) {
-
-            if (empty($oItem) && in_array($oField->getKey(), $aConfig['CREATE_IGNORE_FIELDS'])) {
-                continue;
-
-            } elseif (in_array($oField->getKey(), $aConfig['EDIT_IGNORE_FIELDS'])) {
-                continue;
-            }
-
-            $sFieldSet = $oField->getFieldset();
-
-            if (!array_key_exists($sFieldSet, $aFieldSets)) {
-                $aFieldSets[$sFieldSet] = [];
-            }
-
-            $aFieldSets[$sFieldSet][] = $oField;
+        if (!is_array($tabs)) {
+            $tabs = [];
         }
 
-        return array_filter($aFieldSets);
+        foreach ($fields as $field) {
+
+            if (empty($item) && in_array($field->getKey(), $config['CREATE_IGNORE_FIELDS'])) {
+                continue;
+
+            } elseif (in_array($field->getKey(), $config['EDIT_IGNORE_FIELDS'])) {
+                continue;
+            }
+
+            $tab      = $field->getTab();
+            $fieldset = $field->getFieldset();
+
+            if (!array_key_exists($tab, $tabs)) {
+                $tabs[$tab] = [];
+            }
+
+            if (!array_key_exists($fieldset, $tabs[$tab])) {
+                $tabs[$tab][$fieldset] = [];
+            }
+
+            $tabs[$tab][$fieldset][] = $field;
+        }
+
+        foreach ($tabs as $tab => &$fieldsets) {
+            $fieldsets = $this->applyKeyOrder(
+                $fieldsets,
+                $this->fieldsetOrderForTab($tab, $config['FIELDSET_ORDER'])
+            );
+            $fieldsets = array_filter($fieldsets);
+        }
+        unset($fieldsets);
+
+        return array_filter($tabs);
+    }
+
+    // --------------------------------------------------------------------------
+
+    /**
+     * Returns the fieldset order to apply within a tab
+     *
+     * @param string               $tab   The tab label
+     * @param array<int|string, mixed> $order CONFIG_EDIT_FIELDSET_ORDER
+     *
+     * @return string[]
+     */
+    protected function fieldsetOrderForTab(string $tab, array $order): array
+    {
+        if (isset($order[$tab]) && is_array($order[$tab])) {
+            return $order[$tab];
+        }
+
+        if ($order !== [] && array_is_list($order)) {
+            return $order;
+        }
+
+        return [];
+    }
+
+    // --------------------------------------------------------------------------
+
+    /**
+     * Reorders an associative array so the given keys come first
+     *
+     * @param array $items The items to reorder
+     * @param array $order Keys to place first, in this order
+     */
+    protected function applyKeyOrder(array $items, array $order): array
+    {
+        $ordered = [];
+
+        foreach ($order as $key) {
+            if (array_key_exists($key, $items)) {
+                $ordered[$key] = $items[$key];
+                unset($items[$key]);
+            }
+        }
+
+        return $ordered + $items;
     }
 
     // --------------------------------------------------------------------------
