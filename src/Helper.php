@@ -907,19 +907,11 @@ class Helper
 
         $value = $config[$fieldset];
 
-        if ($value === true || $value === 'open' || $value === 'expanded' || $value === 'true' || $value === 1 || $value === '1') {
-            return 'open';
-        }
-
-        if ($value === false || $value === 'closed' || $value === 'close' || $value === 'collapsed' || $value === 'false' || $value === 0 || $value === '0') {
-            return 'closed';
-        }
-
-        if (is_string($value) && $value !== '') {
-            return $value;
-        }
-
-        return 'open';
+        return match ($value) {
+            true, 'open', 'expanded', 'true', 1, '1' => 'open',
+            false, 'closed', 'close', 'collapsed', 'false', 0, '0' => 'closed',
+            default => is_string($value) && $value !== '' ? $value : 'open',
+        };
     }
 
     // --------------------------------------------------------------------------
