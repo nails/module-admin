@@ -116,6 +116,17 @@ styleguideExample(null, static function () {
             'default'  => 'REC-1042',
             'readonly' => true,
         ]);
+        echo form_field_dropdown([
+            'key'      => 'sg-forms-readonly-status',
+            'label'    => 'Locked status',
+            'default'  => 'published',
+            'readonly' => true,
+            'options'  => [
+                'draft'     => 'Draft',
+                'review'    => 'In review',
+                'published' => 'Published',
+            ],
+        ]);
         ?>
     </fieldset>
     <?php
