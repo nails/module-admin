@@ -6,6 +6,7 @@ use Cron\CronExpression;
 use DateTime;
 use Nails\Admin\Admin\Controller\Utilities;
 use Nails\Admin\Constants;
+use Nails\Admin\Exception\DataExport\FailureException;
 use Nails\Admin\Exception\DataExport\ScheduleException;
 use Nails\Admin\Factory\Email\DataExport\Fail;
 use Nails\Admin\Factory\Email\DataExport\Success;
@@ -58,7 +59,7 @@ class Process extends Base
                 ->enqueueScheduled()
                 ->process();
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return $this->abort(
                 self::EXIT_CODE_FAILURE,
                 [$e->getMessage()]
@@ -199,10 +200,20 @@ class Process extends Base
         $oService = Factory::service('DataExport', Constants::MODULE_SLUG);
         /** @var Export $oModel */
         $oModel = Factory::model('Export', Constants::MODULE_SLUG);
+
+        return $this->processPending($oModel, $oService);
+    }
+
+    // --------------------------------------------------------------------------
+
+    protected function processPending(Export $oModel, DataExport $oService): self
+    {
         /** @var \Nails\Admin\Resource\Export[] $aRequests */
         $aRequests = $oModel->getAll(['where' => [['status', $oModel::STATUS_PENDING]]]);
 
         if (!empty($aRequests)) {
+
+            [$oSuccessEmail, $oFailEmail] = $this->notificationEmails();
 
             Factory::helper('inflector');
             $this->oOutput->writeln('Processing ' . count($aRequests) . ' ' . pluralise(count($aRequests), 'request'));
@@ -221,23 +232,11 @@ class Process extends Base
                     $aGroupedRequests[$sHash] = (object) [
                         'source'     => $oRequest->source,
                         'format'     => $oRequest->format,
-                        'options'    => json_decode($oRequest->options, JSON_OBJECT_AS_ARRAY),
+                        'options'    => json_decode($oRequest->options ?? 'null', true),
                         'recipients' => [$oRequest->user_id],
                         'ids'        => [$oRequest->id],
                     ];
                 }
-            }
-
-            /** @var Success $oSuccessEmail */
-            $oSuccessEmail = Factory::factory('EmailDataExportSuccess', Constants::MODULE_SLUG);
-            /** @var Fail $oFailEmail */
-            $oFailEmail = Factory::factory('EmailDataExportFail', Constants::MODULE_SLUG);
-
-            /** @var Success|Fail $email */
-            foreach ([$oSuccessEmail, $oFailEmail] as $email) {
-                $email->data([
-                    'login_url' => Utilities::url('export'),
-                ]);
             }
 
             foreach ($aGroupedRequests as $oRequest) {
@@ -246,6 +245,10 @@ class Process extends Base
                     $this->oOutput->writeln(
                         'Starting <info>' . $oRequest->source . '->' . $oRequest->format . '</info> (<info>' . json_encode($oRequest->options) . '</info>)'
                     );
+                    if (!is_array($oRequest->options)) {
+                        throw new FailureException('Invalid export options. Expected a JSON object or array.');
+                    }
+
                     $oModel->setBatchDownloadId(
                         $oRequest->ids,
                         $oService->export($oRequest->source, $oRequest->format, $oRequest->options)
@@ -277,7 +280,7 @@ class Process extends Base
                         }
                     }
 
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
                     $this->executionFailed($e, $oRequest, $oModel, $oFailEmail);
                 }
             }
@@ -292,15 +295,37 @@ class Process extends Base
     // --------------------------------------------------------------------------
 
     /**
+     * @return array{Success, Fail}
+     */
+    protected function notificationEmails(): array
+    {
+        /** @var Success $oSuccessEmail */
+        $oSuccessEmail = Factory::factory('EmailDataExportSuccess', Constants::MODULE_SLUG);
+        /** @var Fail $oFailEmail */
+        $oFailEmail = Factory::factory('EmailDataExportFail', Constants::MODULE_SLUG);
+
+        /** @var Success|Fail $email */
+        foreach ([$oSuccessEmail, $oFailEmail] as $email) {
+            $email->data([
+                'login_url' => Utilities::url('export'),
+            ]);
+        }
+
+        return [$oSuccessEmail, $oFailEmail];
+    }
+
+    // --------------------------------------------------------------------------
+
+    /**
      * Marks a request as failed, recording why it failed and informs the recipients
      *
-     * @param \Exception                                 $oException The exception which was thrown
+     * @param \Throwable                                 $oException The processing error
      * @param \stdClass                                  $oRequest   The current request
      * @param \Nails\Admin\Model\Export                  $oModel     The data export model
      * @param \Nails\Admin\Factory\Email\DataExport\Fail $oEmail     The email object
      */
     protected function executionFailed(
-        \Exception $oException,
+        \Throwable $oException,
         \stdClass $oRequest,
         \Nails\Admin\Model\Export $oModel,
         \Nails\Admin\Factory\Email\DataExport\Fail $oEmail
@@ -309,11 +334,15 @@ class Process extends Base
         $this->oOutput->writeln('<error>' . get_class($oException) . ': ' . $oException->getMessage() . '</error>');
         $oModel->setBatchStatus($oRequest->ids, $oModel::STATUS_FAILED, $oException->getMessage());
 
-        $oEmail
-            ->data('error', $oException->getMessage());
-
         foreach ($oRequest->recipients as $iRecipient) {
-            $oEmail->to($iRecipient)->send();
+            try {
+                $oEmail
+                    ->to($iRecipient)
+                    ->data('error', $oException->getMessage())
+                    ->send();
+            } catch (\Throwable $e) {
+                $this->oOutput->writeln('<error>Email failed to send: ' . $e->getMessage() . '</error>');
+            }
         }
     }
 }
