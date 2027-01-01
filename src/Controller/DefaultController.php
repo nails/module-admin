@@ -1088,8 +1088,12 @@ abstract class DefaultController extends Base
             $this->beforeDelete($oItem);
 
             if (classUses($oModel, Localised::class)) {
-                $oModel->delete($oItem->id, $oItem->locale);
-            } elseif (!$oModel->delete($oItem->id)) {
+                $bResult = $oModel->delete($oItem->id, $oItem->locale);
+            } else {
+                $bResult = $oModel->delete($oItem->id);
+            }
+
+            if (!$bResult) {
                 throw new NailsException($oModel->lastError());
             }
 
@@ -1155,8 +1159,12 @@ abstract class DefaultController extends Base
             $this->beforeDestroy($oItem);
 
             if (classUses($oModel, Localised::class)) {
-                $oModel->destroy($oItem->id, $oItem->locale);
-            } elseif (!$oModel->destroy($oItem->id)) {
+                $bResult = $oModel->destroy($oItem->id, $oItem->locale);
+            } else {
+                $bResult = $oModel->destroy($oItem->id);
+            }
+
+            if (!$bResult) {
                 throw new NailsException($oModel->lastError());
             }
 
